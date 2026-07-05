@@ -10,6 +10,7 @@ A computer vision and reinforcement learning based Slither.io bot built with Pyt
 - Trained through reinforcement learning
 - Better avoidance behavior
 - Mouse control through PyAutoGUI
+- Knows how to boost
 
 ## How It Works
 
@@ -28,12 +29,10 @@ A computer vision and reinforcement learning based Slither.io bot built with Pyt
 
 ## Current Limitations
 
-- Doesn't detect walls that well.
-- Sometimes doesn't detect red snakes. 
-- Doesn't know how to boost. 
-- Doesn't go towards dead snake food pellets.
+- Doesn't understand its own size.
+- Boosts randomly by repeatedly tapping ometimes and looses mass. 
 
 
 ## Version
 
-Current release: **V2.0**
+Current release: **V2.6**

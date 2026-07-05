@@ -7,8 +7,6 @@ import pygetwindow as gw
 import time
 import threading
 
-from mpmath import nint_distance
-
 window = gw.getWindowsWithTitle("slither.io")[0]
 pytesseract.pytesseract.tesseract_cmd = r'C:\Program Files\Tesseract-OCR\tesseract.exe'
 pyautogui.PAUSE = 0.0
