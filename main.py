@@ -7,6 +7,8 @@ import pygetwindow as gw
 import time
 import threading
 
+from mpmath import nint_distance
+
 window = gw.getWindowsWithTitle("slither.io")[0]
 pytesseract.pytesseract.tesseract_cmd = r'C:\Program Files\Tesseract-OCR\tesseract.exe'
 pyautogui.PAUSE = 0.0
@@ -28,6 +30,7 @@ length_x2 = 170
 length_y2 = H - 27
 capture_center_x = monitor_box["width"] // 2
 capture_center_y = monitor_box["height"] // 2
+
 def food(frame, hsv):
     foods = []
     lower_vibrant = np.array([0, 30, 80])
@@ -76,32 +79,54 @@ def dfood(frame, hsv):
     return dfoods
 
 def threat(frame, hsv, gray):
-    _, gray_mask = cv2.threshold(gray,70,255,cv2.THRESH_BINARY)
+    _, gray_mask = cv2.threshold(gray,55,255,cv2.THRESH_BINARY)
     s = hsv[:, :, 1]
     _, sat_mask = cv2.threshold(s,40,255,cv2.THRESH_BINARY_INV)
     threat_mask = cv2.bitwise_or(
         gray_mask,
         sat_mask
     )
+    lower_purple = np.array([120, 40, 15])
+    upper_purple = np.array([145, 255, 120])
+    purple_mask = cv2.inRange(hsv, lower_purple, upper_purple)
+    threat_mask = cv2.bitwise_or(threat_mask, purple_mask)
     threats = []
-    kernel = np.ones((5, 5), np.uint8)
-    threat_mask = cv2.morphologyEx(threat_mask, cv2.MORPH_CLOSE, kernel)
+    #kernel = np.ones((5, 5), np.uint8)
+    #threat_mask = cv2.morphologyEx(threat_mask, cv2.MORPH_CLOSE, kernel)
     cv2.rectangle(threat_mask, (W - 220, H - 220), (W, H), 0, -1)
     cv2.rectangle(threat_mask, (W - 350, 0), (W, 250), 0, -1)
     cv2.rectangle(threat_mask, (mask_x1, mask_y1), (mask_x2, mask_y2), 0, -1)
-    contours, hierarchy = cv2.findContours(threat_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    colored_threats = cv2.bitwise_and(
+        frame,
+        frame,
+        mask=threat_mask
+    )
+    colored_gray = cv2.cvtColor(
+        colored_threats,
+        cv2.COLOR_BGR2GRAY
+    )
+    color_edges = cv2.Canny(
+        colored_gray,
+        50,
+        150
+    )
+    contours, _ = cv2.findContours(color_edges, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    valid_contours = []
     for c in contours:
-        M = cv2.moments(c)
-        if M['m00'] > 4000:
-            inside = cv2.pointPolygonTest(c,(capture_center_x, capture_center_y),False)
-            if inside >= 0:
-                cv2.drawContours(frame, [c], -1, (255, 255, 255), 4)
-                continue
-            for point in c[::50]:
-                px = point[0][0]
-                py = point[0][1]
-                threats.append([px, py])
-            cv2.drawContours(frame, [c], -1, (0, 0, 255), 3)
+        length = cv2.arcLength(c, False)
+        if length >= 500:
+            valid_contours.append(c)
+
+    for c in valid_contours:
+        points =  c[:, 0, :]
+        dx = points[:, 0] - capture_center_x
+        dy = points[:, 1] - capture_center_y
+        distances = np.sqrt(dx ** 2 + dy ** 2)
+        for point in c:
+            px = point[0][0]
+            py = point[0][1]
+            threats.append([px, py])
+        cv2.drawContours(frame, [c], -1, (0, 0, 255), 3)
     return threats
 
 def wall(frame, hsv):
@@ -117,7 +142,7 @@ def wall(frame, hsv):
         M = cv2.moments(c)
         if M['m00'] > 10000:
             cv2.drawContours(frame, [c], -1, (0, 255, 255), 5)
-            for point in c[::50]:
+            for point in c:
                 px = point[0][0]
                 py = point[0][1]
                 wall.append([px, py])
@@ -138,6 +163,7 @@ def get_sector_scores(foods, dfoods, threats, wall):
         sector_scores[(sector + 1) % 64] += score * 0.5
         sector_scores[(sector - 2) % 64] += score * 0.25
         sector_scores[(sector + 2) % 64] += score * 0.25
+    threat_distances = np.full(64, np.inf)
     for threat in threats:
         dx = threat[0] - capture_center_x
         dy = capture_center_y - threat[1]
@@ -145,25 +171,24 @@ def get_sector_scores(foods, dfoods, threats, wall):
         angle = np.arctan2(dy, dx)
         angle = (angle + 2*np.pi) % (2*np.pi)
         sector = int(angle / (np.pi/32))
-        score = 600 / (distance + 1)
-        sector_scores[sector] -= score
-        sector_scores[(sector - 1) % 64] -= score * 0.65
-        sector_scores[(sector + 1) % 64] -= score * 0.65
-        sector_scores[(sector - 2) % 64] -= score * 0.4
-        sector_scores[(sector + 2) % 64] -= score * 0.4
-    for wallp in wall:
-        dx = wallp[0] - capture_center_x
-        dy = capture_center_y - wallp[1]
-        distance = np.sqrt(dx*dx + dy*dy)
+        threat_distances[sector] = min(threat_distances[sector], distance)
+    for s in range(64):
+        if np.isfinite(threat_distances[s]):
+            score = 750 / (threat_distances[s] + 1)
+            sector_scores[s] -= score
+    wall_distances = np.full(64, np.inf)
+    for w in wall:
+        dx = w[0] - capture_center_x
+        dy = capture_center_y - w[1]
+        distance = np.sqrt(dx * dx + dy * dy)
         angle = np.arctan2(dy, dx)
-        angle = (angle + 2*np.pi) % (2*np.pi)
-        sector = int(angle / (np.pi/32))
-        score = 700 / (distance + 1)
-        sector_scores[sector] -= score
-        sector_scores[(sector - 1) % 64] -= score * 0.65
-        sector_scores[(sector + 1) % 64] -= score * 0.65
-        sector_scores[(sector - 2) % 64] -= score * 0.4
-        sector_scores[(sector + 2) % 64] -= score * 0.4
+        angle = (angle + 2 * np.pi) % (2 * np.pi)
+        sector = int(angle / (np.pi / 32))
+        wall_distances[sector] = min(wall_distances[sector], distance)
+    for s in range(64):
+        if np.isfinite(wall_distances[s]):
+            score = 750 / (wall_distances[s] + 1)
+            sector_scores[s] -= score
     for dfood in dfoods:
         dx = dfood[0] - capture_center_x
         dy = capture_center_y - dfood[1]
@@ -171,7 +196,7 @@ def get_sector_scores(foods, dfoods, threats, wall):
         angle = np.arctan2(dy, dx)
         angle = (angle + 2 * np.pi) % (2 * np.pi)
         sector = int(angle / (np.pi / 32))
-        score = 300 / (distance + 1)
+        score = 1500 / (distance + 1)
         sector_scores[sector] += score
         sector_scores[(sector - 1) % 64] += score * 0.45
         sector_scores[(sector + 1) % 64] += score * 0.45
@@ -188,25 +213,6 @@ for window in gw.getAllWindows():
         break
 time.sleep(1)
 
-def length_reader():
-    global current_length
-    while True:
-        with frame_lock:
-            if latest_frame is None:
-                continue
-            crop = latest_frame[length_y1:length_y2, length_x1:length_x2].copy()
-        cv2.imshow("Length Crop", crop)
-        cv2.waitKey(1)
-        text = pytesseract.image_to_string(crop)
-        try:
-            current_length = int(text)
-            print(current_length)
-        except:
-            pass
-        time.sleep(0.5)
-
-ocr_thread = threading.Thread(target=length_reader, daemon=True)
-ocr_thread.start()
 
 camera = dxcam.create(output_color="BGR")
 camera.start(region=(
@@ -250,7 +256,7 @@ while True:
     LOOKAHEAD = 300
     mouse_x = window.left + capture_center_x + vx * LOOKAHEAD
     mouse_y = window.top + capture_center_y - vy * LOOKAHEAD
-    pyautogui.moveTo(mouse_x, mouse_y)
+    #pyautogui.moveTo(mouse_x, mouse_y)
     end_x = int(capture_center_x + vx * 200)
     end_y = int(capture_center_y - vy * 200)
     cv2.line(frame,(capture_center_x, capture_center_y),(end_x, end_y),(255, 255, 0),4)

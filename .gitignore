@@ -4,7 +4,10 @@
 *.onnx
 
 checkpoints/
-Slitherppo_v2.1
+checkpoints2/
+checkpoints3/
+checkpoints4/
+checkpoints5/
 models/
 
 .venv/
