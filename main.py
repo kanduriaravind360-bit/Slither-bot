@@ -6,6 +6,8 @@ import pytesseract
 import pygetwindow as gw
 import time
 import threading
+import statistics
+from collections import deque
 
 window = gw.getWindowsWithTitle("slither.io")[0]
 pytesseract.pytesseract.tesseract_cmd = r'C:\Program Files\Tesseract-OCR\tesseract.exe'
@@ -76,10 +78,11 @@ def dfood(frame, hsv):
                 cv2.drawContours(frame, [c], -1, (255, 0, 0), 3)
     return dfoods
 
+
 def threat(frame, hsv, gray):
-    _, gray_mask = cv2.threshold(gray,55,255,cv2.THRESH_BINARY)
+    _, gray_mask = cv2.threshold(gray, 55, 255, cv2.THRESH_BINARY)
     s = hsv[:, :, 1]
-    _, sat_mask = cv2.threshold(s,40,255,cv2.THRESH_BINARY_INV)
+    _, sat_mask = cv2.threshold(s, 40, 255, cv2.THRESH_BINARY_INV)
     threat_mask = cv2.bitwise_or(
         gray_mask,
         sat_mask
@@ -89,42 +92,22 @@ def threat(frame, hsv, gray):
     purple_mask = cv2.inRange(hsv, lower_purple, upper_purple)
     threat_mask = cv2.bitwise_or(threat_mask, purple_mask)
     threats = []
-    #kernel = np.ones((5, 5), np.uint8)
-    #threat_mask = cv2.morphologyEx(threat_mask, cv2.MORPH_CLOSE, kernel)
+    kernel = np.ones((3, 3), np.uint8)
+    threat_mask = cv2.morphologyEx(threat_mask, cv2.MORPH_CLOSE, kernel)
     cv2.rectangle(threat_mask, (W - 220, H - 220), (W, H), 0, -1)
     cv2.rectangle(threat_mask, (W - 350, 0), (W, 250), 0, -1)
     cv2.rectangle(threat_mask, (mask_x1, mask_y1), (mask_x2, mask_y2), 0, -1)
-    colored_threats = cv2.bitwise_and(
-        frame,
-        frame,
-        mask=threat_mask
-    )
-    colored_gray = cv2.cvtColor(
-        colored_threats,
-        cv2.COLOR_BGR2GRAY
-    )
-    color_edges = cv2.Canny(
-        colored_gray,
-        50,
-        150
-    )
-    contours, _ = cv2.findContours(color_edges, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
-    valid_contours = []
+    contours, hierarchy = cv2.findContours(threat_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
     for c in contours:
-        length = cv2.arcLength(c, False)
-        if length >= 500:
-            valid_contours.append(c)
-
-    for c in valid_contours:
-        points =  c[:, 0, :]
-        dx = points[:, 0] - capture_center_x
-        dy = points[:, 1] - capture_center_y
-        distances = np.sqrt(dx ** 2 + dy ** 2)
-        for point in c:
-            px = point[0][0]
-            py = point[0][1]
-            threats.append([px, py])
-        cv2.drawContours(frame, [c], -1, (0, 0, 255), 3)
+        inside = cv2.pointPolygonTest(c, (capture_center_x, capture_center_y), False)
+        if inside >= 0:
+            continue
+        M = cv2.moments(c)
+        if M['m00'] > 4000:
+            for point in c:
+                px = point[0][0]
+                py = point[0][1]
+                threats.append([px, py])
     return threats
 
 def wall(frame, hsv):
@@ -170,9 +153,15 @@ def get_sector_scores(foods, dfoods, threats, wall):
         angle = (angle + 2*np.pi) % (2*np.pi)
         sector = int(angle / (np.pi/32))
         threat_distances[sector] = min(threat_distances[sector], distance)
+    MAX_DISTANCE = np.sqrt(
+        capture_center_x ** 2 +
+        capture_center_y ** 2
+    )
     for s in range(64):
         if np.isfinite(threat_distances[s]):
-            score = 750 / (threat_distances[s] + 1)
+            distance = threat_distances[s]
+            score = 20*(1 - distance / MAX_DISTANCE)
+            score = max(0, score)
             sector_scores[s] -= score
     wall_distances = np.full(64, np.inf)
     for w in wall:
@@ -220,10 +209,54 @@ camera.start(region=(
     monitor_box["top"] + monitor_box["height"]
 ))
 cv2.namedWindow("Slither")
+previous_gray_crop = None
+is_dead = False
 while True:
+    is_dead = False
     frame = camera.get_latest_frame()
     if frame is None:
         continue
+    CROP_W = 1000
+    CROP_H = 700
+
+    x1 = capture_center_x - CROP_W // 2
+    x2 = capture_center_x + CROP_W // 2
+    y1 = capture_center_y - CROP_H // 2
+    y2 = capture_center_y + CROP_H // 2
+
+    large_crop = frame[y1:y2, x1:x2]
+    small_crop = cv2.resize(
+        large_crop,
+        (160, 112),
+        interpolation=cv2.INTER_AREA
+    )
+
+    gray_crop = cv2.cvtColor(
+        small_crop,
+        cv2.COLOR_BGR2GRAY
+    )
+    if previous_gray_crop is not None:
+        flow = cv2.calcOpticalFlowFarneback(
+            previous_gray_crop,
+            gray_crop,
+            None,
+            0.5,
+            3,
+            15,
+            3,
+            5,
+            1.2,
+            0
+        )
+        dx = flow[:, :, 0]
+        dy = flow[:, :, 1]
+        magnitude = np.sqrt(dx ** 2 + dy ** 2)
+        motionless = magnitude < 0.3
+        motionless_ratio = np.mean(motionless)
+        is_dead = motionless_ratio > 0.4
+    if is_dead:
+        print("Dead")
+    previous_gray_crop = gray_crop.copy()
     hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
     gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
     with frame_lock:
