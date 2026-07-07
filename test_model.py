@@ -1,4 +1,4 @@
-from env6 import slitherenv
+from env9 import slitherenv
 import gymnasium as gym
 import numpy as np
 from stable_baselines3.common.monitor import Monitor
@@ -45,7 +45,7 @@ class SpacedFrameStack(gym.Wrapper):
             )
         return np.concatenate(selected).astype(np.float32)
 
-env6 = DummyVecEnv([
+env9 = DummyVecEnv([
     lambda: Monitor(
         SpacedFrameStack(
             slitherenv(),
@@ -59,14 +59,14 @@ policy_kwargs = dict(
     net_arch=[512, 512, 256]
 )
 model = PPO.load(
-    "checkpoints5/slither_1150000_steps.zip",
-    env=env6,
+    "checkpoints6/slither_1050000_steps.zip",
+    env=env9,
     device="cuda",
     policy_kwargs=policy_kwargs,
 )
-obs = env6.reset()
+obs = env9.reset()
 while True:
     action, _ = model.predict(obs, deterministic=True)
-    obs, reward, done, info = env6.step(action)
+    obs, reward, done, info = env9.step(action)
     if done:
-        obs = env6.reset()
+        obs = env9.reset()

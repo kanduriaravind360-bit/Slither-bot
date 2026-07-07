@@ -69,7 +69,7 @@ checkpoint_callback = CheckpointCallback(
     name_prefix="slither"
 )
 model = PPO.load(
-    "checkpoints5/slither_800000_steps.zip",
+    "checkpoints6/slither_700000_steps.zip",
     env=env8,
     device='cuda',
 )
@@ -80,8 +80,8 @@ for param_group in model.policy.optimizer.param_groups:
     param_group['lr'] = new_lr
 model.n_epochs = 5
 model.learn(
-    total_timesteps=500000,
+    total_timesteps=1000000,
     callback=checkpoint_callback,
     reset_num_timesteps=False
 )
-model.save("Slitherppo_v2.8")
+model.save("Slitherppo_v2.9")

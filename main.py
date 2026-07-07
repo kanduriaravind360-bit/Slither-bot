@@ -6,8 +6,6 @@ import pytesseract
 import pygetwindow as gw
 import time
 import threading
-import statistics
-from collections import deque
 
 window = gw.getWindowsWithTitle("slither.io")[0]
 pytesseract.pytesseract.tesseract_cmd = r'C:\Program Files\Tesseract-OCR\tesseract.exe'
@@ -33,9 +31,13 @@ capture_center_y = monitor_box["height"] // 2
 
 def food(frame, hsv):
     foods = []
-    lower_vibrant = np.array([0, 30, 80])
-    upper_vibrant = np.array([179, 255, 255])
-    food_mask = cv2.inRange(hsv, lower_vibrant, upper_vibrant)
+    lower_food = np.array([0, 80, 65])
+    upper_food = np.array([179, 255, 255])
+    food_mask = cv2.inRange(
+        hsv,
+        lower_food,
+        upper_food
+    )
     cv2.rectangle(food_mask, (W - 220, H - 220), (W, H), 0, -1)
     cv2.rectangle(food_mask, (W - 350, 0), (W, 250), 0, -1)
     cv2.rectangle(food_mask, (mask_x1, mask_y1), (mask_x2, mask_y2), 0, -1)
@@ -47,7 +49,7 @@ def food(frame, hsv):
             if perimeter == 0: continue
             area = M['m00']
             circularity = (4 * np.pi * area) / (perimeter ** 2)
-            if circularity > 0.65:
+            if circularity > 0.75:
                 cx = int(M["m10"] / M["m00"])
                 cy = int(M["m01"] / M["m00"])
                 foods.append([cx, cy])
@@ -62,7 +64,14 @@ def dfood(frame, hsv):
     cv2.rectangle(dfood_mask, (W - 220, H - 220), (W, H), 0, -1)
     cv2.rectangle(dfood_mask, (W - 350, 0), (W, 250), 0, -1)
     cv2.rectangle(dfood_mask, (mask_x1, mask_y1), (mask_x2, mask_y2), 0, -1)
-    contours, hierarchy = cv2.findContours(dfood_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    dist = cv2.distanceTransform(
+        dfood_mask,
+        cv2.DIST_L2,
+        5
+    )
+    core_mask = (dist > 7.0).astype(np.uint8) * 255
+    cv2.imshow("c", core_mask)
+    contours, hierarchy = cv2.findContours(core_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     for c in contours:
         M = cv2.moments(c)
         if 400 < M['m00'] < 1500:
@@ -88,33 +97,70 @@ def threat(frame, hsv, gray):
         sat_mask
     )
     lower_purple = np.array([120, 40, 15])
-    upper_purple = np.array([145, 255, 120])
-    purple_mask = cv2.inRange(hsv, lower_purple, upper_purple)
-    threat_mask = cv2.bitwise_or(threat_mask, purple_mask)
+    upper_purple = np.array([145, 255, 220])
+
+    purple_mask = cv2.inRange(
+        hsv,
+        lower_purple,
+        upper_purple
+    )
+
+    threat_mask = cv2.bitwise_or(
+        threat_mask,
+        purple_mask
+    )
+    lower_blue = np.array([115, 160, 100])
+    upper_blue = np.array([125, 255, 255])
+
+    blue_mask = cv2.inRange(
+        hsv,
+        lower_blue,
+        upper_blue
+    )
+
+    threat_mask = cv2.bitwise_or(
+        threat_mask,
+        blue_mask
+    )
     threats = []
     kernel = np.ones((3, 3), np.uint8)
     threat_mask = cv2.morphologyEx(threat_mask, cv2.MORPH_CLOSE, kernel)
     cv2.rectangle(threat_mask, (W - 220, H - 220), (W, H), 0, -1)
     cv2.rectangle(threat_mask, (W - 350, 0), (W, 250), 0, -1)
     cv2.rectangle(threat_mask, (mask_x1, mask_y1), (mask_x2, mask_y2), 0, -1)
-    contours, hierarchy = cv2.findContours(threat_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    dist = cv2.distanceTransform(
+        threat_mask,
+        cv2.DIST_L2,
+        5
+    )
+    core_mask = (dist > 7.0).astype(np.uint8) * 255
+    contours, hierarchy = cv2.findContours(core_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
     for c in contours:
         inside = cv2.pointPolygonTest(c, (capture_center_x, capture_center_y), False)
         if inside >= 0:
+            cv2.drawContours(frame, [c], -1, (255, 255, 255), 3)
             continue
         M = cv2.moments(c)
-        if M['m00'] > 4000:
-            for point in c:
+        if M['m00'] > 3500:
+            for point in c[::50]:
                 px = point[0][0]
                 py = point[0][1]
                 threats.append([px, py])
+                cv2.drawContours(frame, [c], -1, (0, 0, 255), 3)
     return threats
 
 def wall(frame, hsv):
     wall = []
-    lower_vibrant = np.array([0, 100, 100])
-    upper_vibrant = np.array([5, 255, 255])
-    wall_mask = cv2.inRange(hsv, lower_vibrant, upper_vibrant)
+    lower_red1 = np.array([0, 180, 70])
+    upper_red1 = np.array([3, 255, 140])
+    lower_red2 = np.array([175, 180, 70])
+    upper_red2 = np.array([179, 255, 140])
+    wall_mask1 = cv2.inRange(hsv, lower_red1, upper_red1)
+    wall_mask2 = cv2.inRange(hsv, lower_red2, upper_red2)
+    wall_mask = cv2.bitwise_or(
+        wall_mask1,
+        wall_mask2
+    )
     cv2.rectangle(wall_mask, (W - 220, H - 220), (W, H), 0, -1)
     cv2.rectangle(wall_mask, (W - 350, 0), (W, 250), 0, -1)
     cv2.rectangle(wall_mask, (mask_x1, mask_y1), (mask_x2, mask_y2), 0, -1)
@@ -254,8 +300,6 @@ while True:
         motionless = magnitude < 0.3
         motionless_ratio = np.mean(motionless)
         is_dead = motionless_ratio > 0.4
-    if is_dead:
-        print("Dead")
     previous_gray_crop = gray_crop.copy()
     hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
     gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
