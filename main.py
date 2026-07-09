@@ -6,7 +6,8 @@ import pytesseract
 import pygetwindow as gw
 import time
 import threading
-
+pyautogui.PAUSE = 0
+pyautogui.FAILSAFE = False
 window = gw.getWindowsWithTitle("slither.io")[0]
 pytesseract.pytesseract.tesseract_cmd = r'C:\Program Files\Tesseract-OCR\tesseract.exe'
 pyautogui.PAUSE = 0.0
@@ -28,7 +29,6 @@ length_x2 = 170
 length_y2 = H - 27
 capture_center_x = monitor_box["width"] // 2
 capture_center_y = monitor_box["height"] // 2
-
 def food(frame, hsv):
     foods = []
     lower_food = np.array([0, 80, 65])
@@ -58,29 +58,27 @@ def food(frame, hsv):
 
 def dfood(frame, hsv):
     dfoods = []
-    lower_vibrant = np.array([0, 30, 80])
-    upper_vibrant = np.array([179, 255, 255])
-    dfood_mask = cv2.inRange(hsv, lower_vibrant, upper_vibrant)
+    lower_dfood = np.array([0, 35, 75])
+    upper_dfood = np.array([179, 255, 255])
+
+    dfood_mask = cv2.inRange(
+        hsv,
+        lower_dfood,
+        upper_dfood
+    )
     cv2.rectangle(dfood_mask, (W - 220, H - 220), (W, H), 0, -1)
     cv2.rectangle(dfood_mask, (W - 350, 0), (W, 250), 0, -1)
     cv2.rectangle(dfood_mask, (mask_x1, mask_y1), (mask_x2, mask_y2), 0, -1)
-    dist = cv2.distanceTransform(
-        dfood_mask,
-        cv2.DIST_L2,
-        5
-    )
-    core_mask = (dist > 7.0).astype(np.uint8) * 255
-    cv2.imshow("c", core_mask)
-    contours, hierarchy = cv2.findContours(core_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    contours, hierarchy = cv2.findContours(dfood_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
     for c in contours:
         M = cv2.moments(c)
-        if 400 < M['m00'] < 1500:
+        if 400 < M['m00'] < 2000:
             perimeter = cv2.arcLength(c, True)
             if perimeter == 0: continue
             area = M['m00']
             circularity = (4 * np.pi * area) / (perimeter ** 2)
-            if circularity > 0.65:
-                for point in c[::10]:
+            if circularity > 0.55:
+                for point in c[::50]:
                     px = point[0][0]
                     py = point[0][1]
                     dfoods.append([px, py])
@@ -237,15 +235,12 @@ def get_sector_scores(foods, dfoods, threats, wall):
         sector_scores[(sector + 2) % 64] += score * 0.25
     return sector_scores
 
-current_length = 0
 latest_frame = None
-frame_lock = threading.Lock()
 for window in gw.getAllWindows():
     if window.title == "slither.io - Brave":
         window.activate()
         break
 time.sleep(1)
-
 
 camera = dxcam.create(output_color="BGR")
 camera.start(region=(
@@ -303,8 +298,6 @@ while True:
     previous_gray_crop = gray_crop.copy()
     hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
     gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-    with frame_lock:
-        latest_frame = frame
     dfood_data = dfood(frame, hsv)
     wall_data = wall(frame, hsv)
     threat_data = threat(frame, hsv, gray)
@@ -324,17 +317,6 @@ while True:
             color = (255, 255, 255)
         cv2.circle(frame, (x, y), 4, color, -1)
         cv2.putText(frame,f"{score:.1f}",(x + 5, y),cv2.FONT_HERSHEY_SIMPLEX,0.3,color,1)
-    best_sector = np.argmax(sector_scores)
-    current_angle = (best_sector + 0.5) * (np.pi / 32)
-    vx = np.cos(current_angle)
-    vy = np.sin(current_angle)
-    LOOKAHEAD = 300
-    mouse_x = window.left + capture_center_x + vx * LOOKAHEAD
-    mouse_y = window.top + capture_center_y - vy * LOOKAHEAD
-    #pyautogui.moveTo(mouse_x, mouse_y)
-    end_x = int(capture_center_x + vx * 200)
-    end_y = int(capture_center_y - vy * 200)
-    cv2.line(frame,(capture_center_x, capture_center_y),(end_x, end_y),(255, 255, 0),4)
     display = cv2.resize(frame, (1200, 675), interpolation=cv2.INTER_AREA)
     cv2.imshow("Slither", display)
 
