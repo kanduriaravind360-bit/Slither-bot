@@ -1,38 +1,55 @@
 # Slither Bot V2
 
-A computer vision and reinforcement learning based Slither.io bot built with Python, OpenCV, DxCam, PPO, and PyAutoGUI.
+A Computer Vision and Reinforcement Learning based Slither.io bot built with Python, OpenCV, DxCam, Stable-Baselines3 (PPO), and PyAutoGUI.
 
 ## Features
 
 - Real-time screen capture using DxCam
-- Food detection using HSV  and gray color filtering
-- Threat detection using contour analysis
-- Trained through reinforcement learning
-- Better avoidance behavior
-- Mouse control through PyAutoGUI
-- Knows how to boost
+- Computer vision pipeline for food and threat detection
+- Hybrid temporal frame stacking for improved motion understanding
+- PPO-based reinforcement learning agent
+- Tactical boost usage
+- Dead snake food prioritization
+- Improved threat avoidance and survival behavior
+- Mouse control using PyAutoGUI
+- Fully vision-based (no access to game internals)
 
 ## How It Works
 
-1. Capture the observations
-2. Detect food pellets.
-3. Detect nearby snake bodies.
-4. Move toward food when safe.
-5. Move away from nearby threats.
+1. Capture the game screen in real time.
+2. Detect food pellets and dead snake food using computer vision.
+3. Detect nearby snake bodies and walls.
+4. Convert the environment into a sector-based observation space.
+5. Stack observations across multiple time intervals.
+6. Use a PPO policy to choose steering and boost actions.
+7. Control the mouse and boost key to play the game autonomously.
 
 ## Technologies Used
 
+- Python
 - OpenCV
+- NumPy
 - DxCam
 - PyAutoGUI
-- PPO
+- Stable-Baselines3 (PPO)
+- Gymnasium
+
+## Current Capabilities
+
+- Learns to survive for extended periods
+- Uses boost tactically to reach valuable dead snake food
+- Uses boost defensively in some dangerous situations
+- Prioritizes survival over greed in many scenarios
+- Generalizes across different multiplayer environments
 
 ## Current Limitations
 
-- Doesn't understand its own size.
-- Boosts randomly by repeatedly tapping ometimes and looses mass. 
+- Does not explicitly know its own snake size.
+- Does not explicitly know its own heading.
+- Can struggle against highly aggressive human players performing rapid cut-offs or encirclement.
+- Relies entirely on computer vision, making perception errors possible under difficult visual conditions.
 
 
 ## Version
 
-Current release: **V2.6**
+Current release: **V2.12**
