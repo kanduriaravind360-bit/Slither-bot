@@ -20,7 +20,7 @@ class slitherenv(gym.Env):
     def __init__(self):
         super().__init__()
         self.window = gw.getWindowsWithTitle("slither.io")[0]
-        self.camera = dxcam.create()
+        self.camera = dxcam.create(output_color="BGR")
         self.camera.start(
             region=(
                 self.window.left,
@@ -66,7 +66,7 @@ class slitherenv(gym.Env):
             upper_food
         )
         cv2.rectangle(food_mask, (width - 220, height - 220), (width, height), 0, -1)
-        cv2.rectangle(food_mask, (width - 350, 0), (width, 250), 0, -1)
+        cv2.rectangle(food_mask, (width - 350, 0), (width, 262), 0, -1)
         cv2.rectangle(food_mask, (self.mask_x1, self.mask_y1), (self.mask_x2, self.mask_y2), 0, -1)
         contours, _ = cv2.findContours(food_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
         for c in contours:
@@ -117,7 +117,7 @@ class slitherenv(gym.Env):
             upper_dfood
         )
         cv2.rectangle(dfood_mask, (width - 220, height - 220), (width, height), 0, -1)
-        cv2.rectangle(dfood_mask, (width - 350, 0), (width, 250), 0, -1)
+        cv2.rectangle(dfood_mask, (width - 350, 0), (width, 262), 0, -1)
         cv2.rectangle(dfood_mask, (self.mask_x1, self.mask_y1), (self.mask_x2, self.mask_y2), 0, -1)
         contours, hierarchy = cv2.findContours(dfood_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
         for c in contours:
@@ -127,7 +127,7 @@ class slitherenv(gym.Env):
                 if perimeter == 0: continue
                 area = M['m00']
                 circularity = (4 * np.pi * area) / (perimeter ** 2)
-                if circularity > 0.55:
+                if circularity > 0.65:
                     for point in c[::10]:
                         px = point[0][0]
                         py = point[0][1]
@@ -186,11 +186,19 @@ class slitherenv(gym.Env):
             threat_mask,
             blue_mask
         )
+        lower_red1 = np.array([0, 180, 70])
+        upper_red1 = np.array([3, 255, 140])
+        lower_red2 = np.array([175, 180, 70])
+        upper_red2 = np.array([179, 255, 140])
+        wall_mask1 = cv2.inRange(hsv, lower_red1, upper_red1)
+        wall_mask2 = cv2.inRange(hsv, lower_red2, upper_red2)
+        wall_mask = cv2.bitwise_or(wall_mask1, wall_mask2)
+        threat_mask = cv2.bitwise_or(threat_mask, wall_mask)
         threats = []
         kernel = np.ones((3, 3), np.uint8)
         threat_mask = cv2.morphologyEx(threat_mask, cv2.MORPH_CLOSE, kernel)
         cv2.rectangle(threat_mask, (width - 220, height - 220), (width, height), 0, -1)
-        cv2.rectangle(threat_mask, (width - 350, 0), (width, 250), 0, -1)
+        cv2.rectangle(threat_mask, (width - 350, 0), (width, 262), 0, -1)
         cv2.rectangle(threat_mask, (self.mask_x1, self.mask_y1), (self.mask_x2, self.mask_y2), 0, -1)
         small_mask = cv2.resize(
             threat_mask,
@@ -261,7 +269,7 @@ class slitherenv(gym.Env):
             wall_mask2
         )
         cv2.rectangle(wall_mask, (width - 220, height - 220), (width, height), 0, -1)
-        cv2.rectangle(wall_mask, (width - 350, 0), (width, 250), 0, -1)
+        cv2.rectangle(wall_mask, (width - 350, 0), (width, 262), 0, -1)
         cv2.rectangle(wall_mask, (self.mask_x1, self.mask_y1), (self.mask_x2, self.mask_y2), 0, -1)
         contours, hierarchy = cv2.findContours(wall_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
         for c in contours:
@@ -288,7 +296,7 @@ class slitherenv(gym.Env):
             wall_distances[sector] = min(wall_distances[sector], distance)
         for s in range(64):
             if np.isfinite(wall_distances[s]):
-                score = 100 / (wall_distances[s] + 1)
+                score = 0
                 sector_scores[s] -= score
         return sector_scores
 
@@ -391,7 +399,7 @@ class slitherenv(gym.Env):
         pyautogui.moveTo(mouse_x, mouse_y, duration=0)
         if self.boost:
             pyautogui.mouseDown(button='left', x=mouse_x, y=mouse_y)
-            reward -= 18
+            reward -= 15
         else:
             pyautogui.mouseUp(button='left', x=mouse_x, y=mouse_y)
         raw_frame = None
@@ -451,13 +459,6 @@ class slitherenv(gym.Env):
                 + 0.8 * dfood_sector_scores[-1]
                 + 0.4 * dfood_sector_scores[2]
                 + 0.4 * dfood_sector_scores[-2]
-        )
-        reward += (
-                wall_sector_scores[0]
-                + 0.8 * wall_sector_scores[1]
-                + 0.8 * wall_sector_scores[-1]
-                + 0.4 * wall_sector_scores[2]
-                + 0.4 * wall_sector_scores[-2]
         )
         reward += 0.01
         if min_distance is not None and min_distance <= 40:

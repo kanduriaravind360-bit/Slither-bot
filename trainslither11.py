@@ -65,15 +65,16 @@ env11 = DummyVecEnv([
 
 checkpoint_callback = CheckpointCallback(
     save_freq=50000,
-    save_path="./checkpoints7/",
+    save_path="./checkpoints9/",
     name_prefix="slither"
 )
 model = PPO.load(
-    "Slitherppo_v2.10.2",
+    "Slitherppo_v2.10.2.2",
     env=env11,
     device='cuda',
+    tensorboard_log="./tensorboard_logs/"
 )
-new_lr = 1e-4
+new_lr = 5e-5
 model.learning_rate = new_lr
 model.lr_schedule = lambda progress_remaining: new_lr
 for param_group in model.policy.optimizer.param_groups:
@@ -82,5 +83,6 @@ model.learn(
     total_timesteps=1000000,
     callback=checkpoint_callback,
     reset_num_timesteps=False,
+    tb_log_name="Slitherplsworkkk"
 )
-model.save("Slitherppo_v2.10.2.2")
+model.save("Slitherppo_v2.10.3")

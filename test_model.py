@@ -59,8 +59,8 @@ policy_kwargs = dict(
     net_arch=[512, 512, 256]
 )
 model = PPO.load(
-    "Slitherppo_v2.10.2",
-    env=env11,
+    "Slitherppo_v2.12",
+    env=env14,
     device="cuda",
     policy_kwargs=policy_kwargs,
 )

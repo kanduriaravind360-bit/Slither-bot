@@ -5,7 +5,6 @@ import pyautogui
 import pytesseract
 import pygetwindow as gw
 import time
-import threading
 pyautogui.PAUSE = 0
 pyautogui.FAILSAFE = False
 window = gw.getWindowsWithTitle("slither.io")[0]
@@ -29,6 +28,8 @@ length_x2 = 170
 length_y2 = H - 27
 capture_center_x = monitor_box["width"] // 2
 capture_center_y = monitor_box["height"] // 2
+RING1 = 200
+RING2 = 480
 def food(frame, hsv):
     foods = []
     lower_food = np.array([0, 80, 65])
@@ -39,7 +40,7 @@ def food(frame, hsv):
         upper_food
     )
     cv2.rectangle(food_mask, (W - 220, H - 220), (W, H), 0, -1)
-    cv2.rectangle(food_mask, (W - 350, 0), (W, 250), 0, -1)
+    cv2.rectangle(food_mask, (W - 350, 0), (W, 262), 0, -1)
     cv2.rectangle(food_mask, (mask_x1, mask_y1), (mask_x2, mask_y2), 0, -1)
     contours, _ = cv2.findContours(food_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     for c in contours:
@@ -67,7 +68,7 @@ def dfood(frame, hsv):
         upper_dfood
     )
     cv2.rectangle(dfood_mask, (W - 220, H - 220), (W, H), 0, -1)
-    cv2.rectangle(dfood_mask, (W - 350, 0), (W, 250), 0, -1)
+    cv2.rectangle(dfood_mask, (W - 350, 0), (W, 262), 0, -1)
     cv2.rectangle(dfood_mask, (mask_x1, mask_y1), (mask_x2, mask_y2), 0, -1)
     contours, hierarchy = cv2.findContours(dfood_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
     for c in contours:
@@ -77,7 +78,7 @@ def dfood(frame, hsv):
             if perimeter == 0: continue
             area = M['m00']
             circularity = (4 * np.pi * area) / (perimeter ** 2)
-            if circularity > 0.55:
+            if circularity > 0.65:
                 for point in c[::50]:
                     px = point[0][0]
                     py = point[0][1]
@@ -120,18 +121,38 @@ def threat(frame, hsv, gray):
         threat_mask,
         blue_mask
     )
+    lower_red1 = np.array([0, 180, 70])
+    upper_red1 = np.array([3, 255, 140])
+    lower_red2 = np.array([175, 180, 70])
+    upper_red2 = np.array([179, 255, 140])
+    wall_mask1 = cv2.inRange(hsv, lower_red1, upper_red1)
+    wall_mask2 = cv2.inRange(hsv, lower_red2, upper_red2)
+    wall_mask = cv2.bitwise_or(wall_mask1, wall_mask2)
+    threat_mask = cv2.bitwise_or(threat_mask, wall_mask)
     threats = []
     kernel = np.ones((3, 3), np.uint8)
     threat_mask = cv2.morphologyEx(threat_mask, cv2.MORPH_CLOSE, kernel)
     cv2.rectangle(threat_mask, (W - 220, H - 220), (W, H), 0, -1)
-    cv2.rectangle(threat_mask, (W - 350, 0), (W, 250), 0, -1)
+    cv2.rectangle(threat_mask, (W - 350, 0), (W, 262), 0, -1)
     cv2.rectangle(threat_mask, (mask_x1, mask_y1), (mask_x2, mask_y2), 0, -1)
-    dist = cv2.distanceTransform(
+    small_mask = cv2.resize(
         threat_mask,
+        None,
+        fx=0.5,
+        fy=0.5,
+        interpolation=cv2.INTER_NEAREST
+    )
+    dist = cv2.distanceTransform(
+        small_mask,
         cv2.DIST_L2,
         5
     )
-    core_mask = (dist > 7.0).astype(np.uint8) * 255
+    small_core = (dist > 3.5).astype(np.uint8) * 255
+    core_mask = cv2.resize(
+        small_core,
+        (W, H),
+        interpolation=cv2.INTER_NEAREST
+    )
     contours, hierarchy = cv2.findContours(core_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
     for c in contours:
         inside = cv2.pointPolygonTest(c, (capture_center_x, capture_center_y), False)
@@ -147,33 +168,7 @@ def threat(frame, hsv, gray):
                 cv2.drawContours(frame, [c], -1, (0, 0, 255), 3)
     return threats
 
-def wall(frame, hsv):
-    wall = []
-    lower_red1 = np.array([0, 180, 70])
-    upper_red1 = np.array([3, 255, 140])
-    lower_red2 = np.array([175, 180, 70])
-    upper_red2 = np.array([179, 255, 140])
-    wall_mask1 = cv2.inRange(hsv, lower_red1, upper_red1)
-    wall_mask2 = cv2.inRange(hsv, lower_red2, upper_red2)
-    wall_mask = cv2.bitwise_or(
-        wall_mask1,
-        wall_mask2
-    )
-    cv2.rectangle(wall_mask, (W - 220, H - 220), (W, H), 0, -1)
-    cv2.rectangle(wall_mask, (W - 350, 0), (W, 250), 0, -1)
-    cv2.rectangle(wall_mask, (mask_x1, mask_y1), (mask_x2, mask_y2), 0, -1)
-    contours, hierarchy = cv2.findContours(wall_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-    for c in contours:
-        M = cv2.moments(c)
-        if M['m00'] > 10000:
-            cv2.drawContours(frame, [c], -1, (0, 255, 255), 5)
-            for point in c:
-                px = point[0][0]
-                py = point[0][1]
-                wall.append([px, py])
-    return wall
-
-def get_sector_scores(foods, dfoods, threats, wall):
+def get_sector_scores(foods, dfoods, threats):
     sector_scores = [0.0] * 64
     for food in foods:
         dx = food[0] - capture_center_x
@@ -188,38 +183,15 @@ def get_sector_scores(foods, dfoods, threats, wall):
         sector_scores[(sector + 1) % 64] += score * 0.5
         sector_scores[(sector - 2) % 64] += score * 0.25
         sector_scores[(sector + 2) % 64] += score * 0.25
-    threat_distances = np.full(64, np.inf)
     for threat in threats:
         dx = threat[0] - capture_center_x
         dy = capture_center_y - threat[1]
         distance = np.sqrt(dx*dx + dy*dy)
         angle = np.arctan2(dy, dx)
-        angle = (angle + 2*np.pi) % (2*np.pi)
-        sector = int(angle / (np.pi/32))
-        threat_distances[sector] = min(threat_distances[sector], distance)
-    MAX_DISTANCE = np.sqrt(
-        capture_center_x ** 2 +
-        capture_center_y ** 2
-    )
-    for s in range(64):
-        if np.isfinite(threat_distances[s]):
-            distance = threat_distances[s]
-            score = 20*(1 - distance / MAX_DISTANCE)
-            score = max(0, score)
-            sector_scores[s] -= score
-    wall_distances = np.full(64, np.inf)
-    for w in wall:
-        dx = w[0] - capture_center_x
-        dy = capture_center_y - w[1]
-        distance = np.sqrt(dx * dx + dy * dy)
-        angle = np.arctan2(dy, dx)
         angle = (angle + 2 * np.pi) % (2 * np.pi)
         sector = int(angle / (np.pi / 32))
-        wall_distances[sector] = min(wall_distances[sector], distance)
-    for s in range(64):
-        if np.isfinite(wall_distances[s]):
-            score = 750 / (wall_distances[s] + 1)
-            sector_scores[s] -= score
+        score = 5000 / ((distance + 1) ** 1.7)
+        sector_scores[sector] -= score
     for dfood in dfoods:
         dx = dfood[0] - capture_center_x
         dy = capture_center_y - dfood[1]
@@ -299,11 +271,10 @@ while True:
     hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
     gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
     dfood_data = dfood(frame, hsv)
-    wall_data = wall(frame, hsv)
     threat_data = threat(frame, hsv, gray)
     foods = food(frame, hsv)
     threats = threat_data
-    sector_scores = get_sector_scores(foods, dfood_data, threats, wall_data)
+    sector_scores = get_sector_scores(foods, dfood_data, threats)
     for sector in range(64):
         angle = (sector + 0.5) * (2 * np.pi / 64)
         x = int(capture_center_x + np.cos(angle) * 300)
