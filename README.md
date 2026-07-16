@@ -1,6 +1,6 @@
 # Slither Bot V2
 
-A Computer Vision and Reinforcement Learning based Slither.io bot built with Python, OpenCV, DxCam, Stable-Baselines3 (PPO), and PyAutoGUI.
+A Computer Vision and Reinforcement Learning-based Slither.io bot built with Python, OpenCV, DxCam, Stable-Baselines3 (PPO), and PyAutoGUI.
 
 ## Features
 
@@ -53,3 +53,16 @@ A Computer Vision and Reinforcement Learning based Slither.io bot built with Pyt
 ## Version
 
 Current release: **V2.12**
+
+## How to Test
+
+1. Download the `Slitherppo_v2.12` model.
+2. Open `test_model2.py` and `env14.py`.
+3. Launch Slither.io in Google Chrome or Brave.
+4. Set the game to **Low Quality** and **Fullscreen**.
+5. Run:
+
+```bash
+python test_model2.py
+```
+6. To stop the bot, press Alt + F4 while the game window is active.
